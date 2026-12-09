@@ -206,7 +206,7 @@ I2PDHTTrackerPlugin
 	private BooleanParameter	track_normal_when_offline;
 	private BooleanParameter	track_limited_when_online;
 		
-	private Map<Download,int[]>					scrape_injection_map = new WeakHashMap<Download,int[]>();
+	private Map<Download,int[]>	scrape_injection_map = new WeakHashMap<Download,int[]>();
 	
 	private Random				random = new Random();
 	private volatile boolean	is_running;								
@@ -1734,6 +1734,8 @@ I2PDHTTrackerPlugin
 						I2PHelperDHTListener	listener_wrapper =
 							new I2PHelperDHTListener()
 							{
+								private I2PHelperDHTListener lock = this;
+								
 								private boolean	complete;
 								private int		found;
 								
@@ -1756,7 +1758,7 @@ I2PDHTTrackerPlugin
 								{
 									listener.valueRead(contact, host, contact_state);
 									
-									synchronized( this ){
+									synchronized( lock ){
 										
 										found++;
 									}
@@ -1779,7 +1781,7 @@ I2PDHTTrackerPlugin
 									final String 	str,
 									boolean			is_done )
 								{
-									synchronized( this ){
+									synchronized( lock ){
 										
 										if ( complete ){
 											
@@ -1798,7 +1800,7 @@ I2PDHTTrackerPlugin
 											{
 												if ( text.isDisposed()){
 												
-													synchronized( this ){
+													synchronized( lock ){
 														
 														complete = true;
 													}
@@ -3692,7 +3694,17 @@ I2PDHTTrackerPlugin
 					// the scrape values as this gets replaced when a normal
 					// scrape fails :(
 					
-				int[]	prev = (int[])scrape_injection_map.get( download );
+				int[]	prev ;
+				
+				try{
+					this_mon.enter();
+					
+					prev = (int[])scrape_injection_map.get( download );
+					
+				}finally{
+					
+					this_mon.exit();
+				}
 					
 				if ( 	prev != null && 
 						prev[0] == result.getSeedCount() &&
@@ -3734,11 +3746,11 @@ I2PDHTTrackerPlugin
 				final int f_adj_seeds 		= Math.max( seed_count, local_seeds );
 				final int f_adj_leechers	= Math.max( leecher_count, local_leechers );
 				
-				scrape_injection_map.put( download, new int[]{ f_adj_seeds, f_adj_leechers });
-
 				try{
 					this_mon.enter();
 				
+					scrape_injection_map.put( download, new int[]{ f_adj_seeds, f_adj_leechers });
+									
 					int[] run_data = running_downloads.get( download );
 					
 					if ( run_data == null ){
