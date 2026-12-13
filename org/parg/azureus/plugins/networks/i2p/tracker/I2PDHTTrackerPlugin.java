@@ -164,6 +164,9 @@ I2PDHTTrackerPlugin
 	private static final int	MAX_ACTIVE_DHT_PUTS		= 5;
 	private static final int	MAX_ACTIVE_DHT_SCRAPES	= 3;
 	
+	private static final Object	DL_LAST_ANNOUNCE_RESULT		= new Object();
+
+	
 	private static URL	DEFAULT_URL;
 	
 	static{
@@ -2793,14 +2796,36 @@ I2PDHTTrackerPlugin
 		}		
 	}
 	
-	private void
+	public boolean
+	canAnnounce(
+		Download	download )
+	{
+		try{
+			this_mon.enter();
+			
+			Long time = query_map.get( download );
+			
+			return( time != null && time > SystemTime.getCurrentTime());
+			
+		}finally{
+			
+			this_mon.exit();
+		}	
+	}
+	
+	public void
 	announce(
 		Download	download )
 	{
 		adapter.log( "Announce requested for " + download.getName());
-				
+			
 		try{
 			this_mon.enter();
+			
+			if ( !canAnnounce(download)){
+				
+				return;
+			}
 			
 			query_map.put(download,  SystemTime.getCurrentTime());
 			
@@ -2808,6 +2833,84 @@ I2PDHTTrackerPlugin
 			
 			this_mon.exit();
 		}	
+		
+		DownloadAnnounceResult existing_result = (DownloadAnnounceResult)download.getUserData( DL_LAST_ANNOUNCE_RESULT );
+		
+			// only way we can inform the core that the "seconds to wait" has changed
+		
+		download.setAnnounceResult(
+			new DownloadAnnounceResult()
+			{
+				@Override
+				public Download
+				getDownload()
+				{
+					return( download );
+				}
+															
+				@Override
+				public int
+				getResponseType()
+				{
+					return( existing_result==null?DownloadAnnounceResult.RT_ERROR:existing_result.getResponseType());
+				}
+														
+				@Override
+				public int
+				getReportedPeerCount()
+				{
+					return(existing_result==null?-1:existing_result.getReportedPeerCount());
+				}
+						
+				@Override
+				public int
+				getSeedCount()
+				{
+					return( existing_result==null?-1:existing_result.getSeedCount() );
+				}
+				
+				@Override
+				public int
+				getNonSeedCount()
+				{
+					return( existing_result==null?-1:existing_result.getNonSeedCount());	
+				}
+				
+				@Override
+				public String
+				getError()
+				{
+					return( null );
+				}
+															
+				@Override
+				public URL
+				getURL()
+				{
+					return( existing_result==null?null:existing_result.getURL());
+				}
+				
+				@Override
+				public DownloadAnnounceResultPeer[]
+				getPeers()
+				{
+					return( new DownloadAnnounceResultPeer[0] );
+				}
+				
+				@Override
+				public long
+				getTimeToWait()
+				{
+					return( 0 );
+				}
+				
+				@Override
+				public Map
+				getExtensions()
+				{
+					return( null );
+				}
+			});
 	}
 	
 	@Override
@@ -3596,79 +3699,84 @@ I2PDHTTrackerPlugin
 				
 				peers_for_announce.toArray( peers );
 				
-				download.setAnnounceResult(
-						new DownloadAnnounceResult()
+				DownloadAnnounceResult result = 
+					new DownloadAnnounceResult()
+					{
+						@Override
+						public Download
+						getDownload()
 						{
-							@Override
-							public Download
-							getDownload()
-							{
-								return( download );
-							}
-																		
-							@Override
-							public int
-							getResponseType()
-							{
-								return( DownloadAnnounceResult.RT_SUCCESS );
-							}
+							return( download );
+						}
 																	
-							@Override
-							public int
-							getReportedPeerCount()
-							{
-								return( peers.length);
-							}
-									
-							@Override
-							public int
-							getSeedCount()
-							{
-								return( seed_count );
-							}
-							
-							@Override
-							public int
-							getNonSeedCount()
-							{
-								return( leecher_count );	
-							}
-							
-							@Override
-							public String
-							getError()
-							{
-								return( null );
-							}
-																		
-							@Override
-							public URL
-							getURL()
-							{
-								return( url_to_report );
-							}
-							
-							@Override
-							public DownloadAnnounceResultPeer[]
-							getPeers()
-							{
-								return( peers );
-							}
-							
-							@Override
-							public long
-							getTimeToWait()
-							{
-								return( retry/1000 );
-							}
-							
-							@Override
-							public Map
-							getExtensions()
-							{
-								return( null );
-							}
-						});
+						@Override
+						public int
+						getResponseType()
+						{
+							return( DownloadAnnounceResult.RT_SUCCESS );
+						}
+																
+						@Override
+						public int
+						getReportedPeerCount()
+						{
+							return( peers.length);
+						}
+								
+						@Override
+						public int
+						getSeedCount()
+						{
+							return( seed_count );
+						}
+						
+						@Override
+						public int
+						getNonSeedCount()
+						{
+							return( leecher_count );	
+						}
+						
+						@Override
+						public String
+						getError()
+						{
+							return( null );
+						}
+																	
+						@Override
+						public URL
+						getURL()
+						{
+							return( url_to_report );
+						}
+						
+						@Override
+						public DownloadAnnounceResultPeer[]
+						getPeers()
+						{
+							return( peers );
+						}
+						
+						@Override
+						public long
+						getTimeToWait()
+						{
+							return( retry/1000 );
+						}
+						
+						@Override
+						public Map
+						getExtensions()
+						{
+							return( null );
+						}
+					};
+					
+				download.setUserData( DL_LAST_ANNOUNCE_RESULT, result );
+				
+				download.setAnnounceResult( result );
+
 			}
 				
 				// only inject the scrape result if the torrent is decentralised. If we do this for

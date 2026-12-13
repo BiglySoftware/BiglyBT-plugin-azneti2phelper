@@ -133,8 +133,14 @@ import com.biglybt.pif.ui.config.ParameterGroup;
 import com.biglybt.pif.ui.config.ParameterListener;
 import com.biglybt.pif.ui.config.ParameterTabFolder;
 import com.biglybt.pif.ui.config.StringParameter;
+import com.biglybt.pif.ui.menus.MenuItem;
+import com.biglybt.pif.ui.menus.MenuItemFillListener;
+import com.biglybt.pif.ui.menus.MenuItemListener;
 import com.biglybt.pif.ui.model.BasicPluginConfigModel;
 import com.biglybt.pif.ui.model.BasicPluginViewModel;
+import com.biglybt.pif.ui.tables.TableContextMenuItem;
+import com.biglybt.pif.ui.tables.TableManager;
+import com.biglybt.pif.ui.tables.TableRow;
 import com.biglybt.pif.utils.LocaleUtilities;
 import com.biglybt.pifimpl.local.PluginCoreUtils;
 import org.parg.azureus.plugins.networks.i2p.plugindht.I2PHelperDHTPluginInterface;
@@ -677,7 +683,80 @@ I2PHelperPlugin
 			hostname_service = new I2PHelperHostnameService( this, plugin_dir );
 
 			plugin_config = plugin_interface.getPluginconfig();
+				
+			TableContextMenuItem incompleteMenuItem = ui_manager.getTableManager()
+					.addContextMenuItem(TableManager.TABLE_MYTORRENTS_INCOMPLETE,
+							"!I2P DHT!");
+			TableContextMenuItem completeMenuItem = ui_manager.getTableManager()
+					.addContextMenuItem(TableManager.TABLE_MYTORRENTS_COMPLETE,
+							"!I2P DHT!");
+
+			incompleteMenuItem.setStyle(MenuItem.STYLE_MENU);
+			incompleteMenuItem.setHeaderCategory(MenuItem.HEADER_CONTROL);
+			incompleteMenuItem.setMinUserMode(2);
+			completeMenuItem.setStyle(MenuItem.STYLE_MENU);
+			completeMenuItem.setHeaderCategory(MenuItem.HEADER_CONTROL);
+			completeMenuItem.setMinUserMode(2);
+
+			TableContextMenuItem incAnnounceItem = ui_manager.getTableManager()
+					.addContextMenuItem(incompleteMenuItem,
+							"label.announce");
+
+			TableContextMenuItem comAnnounceItem = ui_manager
+					.getTableManager()
+					.addContextMenuItem(completeMenuItem, "label.announce");
+
+			MenuItemListener announceItemListener = new MenuItemListener() {
+	
+				@Override
+				public void selected (MenuItem menu, Object target) {
+					TableRow[] rows = (TableRow[]) target;
+					for ( TableRow row: rows ){
+						Download dl = (Download) row.getDataSource();
+						tracker.getTrackerPlugin().announce(dl);
+					}
+				}
+			};
+			
+			MenuItemFillListener fillItemListener = new MenuItemFillListener(){
+				public void
+				menuWillBeShown(
+					MenuItem	menu, 
+					Object		data )
+				{					
+					boolean ok = false;
+				
+					if ( tracker !=  null ){
 						
+						I2PDHTTrackerPlugin t = tracker.getTrackerPlugin();
+	
+						if ( t != null ){
+							
+							TableRow[] rows = (TableRow[]) data;
+							
+							for ( TableRow row: rows ){
+								
+								Download dl = (Download) row.getDataSource();
+								
+								ok |= t.canAnnounce(dl);
+							}
+						}
+					}
+					
+					incAnnounceItem.setEnabled( ok );
+					comAnnounceItem.setEnabled( ok );
+				}
+			};
+			
+			incAnnounceItem.addFillListener( fillItemListener );
+			comAnnounceItem.addFillListener( fillItemListener );
+			
+			incAnnounceItem.addMultiListener(announceItemListener);
+			comAnnounceItem.addMultiListener(announceItemListener);
+			
+			incAnnounceItem.setEnabled( false );
+			comAnnounceItem.setEnabled( false );
+			
 			config_model = ui_manager.createBasicPluginConfigModel( "plugins", "azi2phelper.name" );
 
 			view_model.setConfigSectionID( "azi2phelper.name" );
